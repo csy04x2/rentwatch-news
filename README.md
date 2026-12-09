@@ -1,8 +1,38 @@
 # RentWatch Seoul
 
+![Python](https://img.shields.io/badge/Python-technology-23659b?style=flat-square) ![FastAPI](https://img.shields.io/badge/FastAPI-technology-23659b?style=flat-square) ![MySQL](https://img.shields.io/badge/MySQL-technology-23659b?style=flat-square) ![Pandas](https://img.shields.io/badge/Pandas-technology-23659b?style=flat-square) ![OpenAI](https://img.shields.io/badge/OpenAI-technology-23659b?style=flat-square)
+
+> 전월세 실거래에서 검증 가능한 기사 근거를 구축하는 데이터 취재 지원 도구
+
+| 전체 거래 | 전세 | 월세 | 월세 비중 |
+|:---:|:---:|:---:|:---:|
+| **4,223건** | **409건** | **3,814건** | **90.31%** |
+
+---
+
 > **서울 전월세 실거래 데이터 기반 Fact Sheet·RAG·AI 기사 작성 및 검수 웹 앱**  
 
 > 대상 사용자: 부동산·데이터 저널리즘 취재기자 · 개발 상태: **v0.1 핵심 구현 및 수동 통합 테스트 완료** · 최종 확인: 2026-10-20
+
+## 목차
+
+1. [분석 결과 한눈에 보기](#분석-결과-한눈에-보기)
+2. [1. 프로젝트 소개](#1-프로젝트-소개)
+3. [2. 구현 기능](#2-구현-기능)
+4. [3. 화면 구성](#3-화면-구성)
+5. [4. 데이터와 DB](#4-데이터와-db)
+6. [5. 데이터 수집·분석·RAG 방식](#5-데이터-수집분석rag-방식)
+7. [🛠 시스템 아키텍처와 실행 환경](#-시스템-아키텍처와-실행-환경)
+8. [📐 UI 가이드](#-ui-가이드)
+9. [🔑 데이터 식별자 규칙](#-데이터-식별자-규칙)
+10. [📂 프로그램 및 폴더 구조](#-프로그램-및-폴더-구조)
+11. [6. 개발 환경](#6-개발-환경)
+12. [7. 로컬 실행 방법](#7-로컬-실행-방법)
+13. [8. 검증 결과와 알려진 한계](#8-검증-결과와-알려진-한계)
+14. [9. 확장 백로그](#9-확장-백로그)
+15. [10. 이용 조건](#10-이용-조건)
+
+---
 
 ## 분석 결과 한눈에 보기
 
@@ -13,28 +43,6 @@
 실거래 자료 수집 → 월별 통계 및 Fact Sheet → RAG 기반 기사 초안 → 자동 검수와 기자 승인까지 연결했습니다. 현재는 로컬 실행형 프로토타입입니다.
 
 ![RentWatch Seoul — 관악구 오피스텔 전월세 거래 통계와 월별 시각화](docs/images/dashboard.png)
-
-## 목차
-
-1. [프로젝트 소개](#1-프로젝트-소개)
-
-2. [구현 기능](#2-구현-기능)
-
-3. [화면 구성](#3-화면-구성)
-
-4. [데이터와 DB](#4-데이터와-db)
-
-5. [데이터 수집·분석·RAG 방식](#5-데이터-수집분석rag-방식)
-
-6. [개발 환경](#6-개발-환경)
-
-7. [로컬 실행 방법](#7-로컬-실행-방법)
-
-8. [검증 결과와 알려진 한계](#8-검증-결과와-알려진-한계)
-
-9. [확장 백로그](#9-확장-백로그)
-
-10. [이용 조건](#10-이용-조건)
 
 ## 1. 프로젝트 소개
 
@@ -305,6 +313,83 @@ Fact Sheet는 Python 계산값과 별도 DB 월별 집계, 전체·유형별 합
 ### RAG 참고자료
 
 초기 RAG 문서에는 국토교통부 API의 자료 제공 방식과 정보 비공개 범위 등에 대한 설명을 등록했다. `rag.py`가 임베딩과 유사도 검색을 수행하며, 검색된 문서 ID·기관·원문 링크가 기사 근거로 기록된다. **현재는 공공정책을 자동으로 크롤링·분석하는 기능이 아니다.** 관련 정책 자료 자동 수집은 후속 백로그로 분리했다.
+
+## 🛠 시스템 아키텍처와 실행 환경
+
+```mermaid
+flowchart LR
+  API["국토교통부 실거래 API"] --> C["수집·XML 정규화"]
+  C --> DB["MySQL"]
+  DB --> P["Python 월별 집계·Fact Sheet"]
+  P --> DB
+  DOC["참고자료"] --> RAG["RAG 검색·임베딩"]
+  RAG --> DB
+  B["기자 브라우저 / HTML"] --> F["FastAPI"]
+  F --> DB
+  F --> AI["OpenAI / 기사 생성·검수"]
+  F --> H["기자 체크리스트·승인"]
+```
+
+```text
+개발 PC
+  브라우저 → Uvicorn / FastAPI (127.0.0.1:8000) → 로컬 MySQL
+                         └→ 외부 OpenAI API (호출 시)
+  수집 스크립트 → 국토교통부 OpenAPI → MySQL
+```
+
+현재 공개 배포는 하지 않았습니다. 로컬 단일 기자 프로토타입이며 외부 운영에 필요한 인증·권한 및 배포 구성을 완료했다고 주장하지 않습니다.
+
+### 기술적 의사결정
+
+| 구현 | 설계 효과 |
+|---|---|
+| Python 집계 + 별도 DB 집계 대조 | 기사 생성에 앞서 계산 기준을 확인 |
+| Fact Sheet에 원천 거래 ID·계산식 저장 | 수치의 근거를 다시 조회 |
+| 원천 거래와 RAG 맥락 근거 분리 | 통계 근거와 참고 문서를 혼동하지 않도록 함 |
+| 자동 검수 + 기자 체크리스트·본문 해시 | 수정 전 검수 결과로 승인하지 않도록 조건을 설정 |
+
+## 📐 UI 가이드
+
+| 구분 | 구현 기준 |
+|---|---|
+| 화면·반응형 | 대시보드 700px 이하 카드 4→2열; 검수 화면 800px 이하 비교 2→1열 |
+| 레이아웃 | 대시보드 본문 최대 1100px; 검수 화면 기사·Fact Sheet 비교 |
+| 색상 | 배경 `#f5f7fb`, 헤더 `#172b49`, 차트 `#476fba`, 오류 `#bf3030` |
+| 글꼴 | Arial, Malgun Gothic |
+| 버튼·입력 | 페이지별 HTML의 인라인 CSS 및 네이티브 폼 컨트롤; 공통 컴포넌트 토큰 미정의 |
+| 간격 | 대시보드 본문 margin 32px auto/padding 0 20px, 카드 gap 14px, 카드 padding 24px/radius 12px |
+| 상태 | Fact Sheet PASSED, 자동 검수 PASS/FAIL, 기사 검토대기/승인/보류; 승인·보류 읽기 전용 |
+
+기준 코드: [dashboard.html](dashboard.html), [review.html](review.html), [article_editor.html](article_editor.html). 고정 화면 해상도는 지정하지 않습니다.
+
+## 🔑 데이터 식별자 규칙
+
+| 식별자 | 실제 규칙 |
+|---|---|
+| 6개 핵심 테이블의 `id` | BIGINT PRIMARY KEY AUTO_INCREMENT |
+| `source_row_key` | VARCHAR(128) UNIQUE, 프로젝트 수집 식별자 (공식 거래 ID 아님) |
+| `SEED-SAMPLE-%` | 가상 테스트 거래 접두어; 실제 집계 제외 |
+| `district_code` | 공공데이터 지역 코드, 관악구 11620 |
+| `article_id`, `fact_sheet_id`, `reference_document_id` | 기존 숫자 PK 참조 |
+
+[스키마](db/schema.sql) · [검수 마이그레이션](db/review_migration.sql).
+
+## 📂 프로그램 및 폴더 구조
+
+```text
+app.py                     # FastAPI·웹 화면·기사 API
+collect_transactions.py    # 실거래 수집
+analyze_transactions.py    # 통계 분석
+create_fact_sheet.py       # 계산·근거·검증
+rag.py                     # 참고문서 등록·검색
+generate_article.py        # 기사 생성
+validate_article.py        # 기사 자동 검수
+edit_article.py, review_checklist.py # 편집·검토
+transaction_crud.py        # 거래 CRUD
+dashboard.html, fact_sheet.html, article_editor.html, review.html
+db/                        # 스키마·샘플·마이그레이션
+docs/images/               # 실제 로컬 화면 캡처
+```
 
 ## 6. 개발 환경
 
